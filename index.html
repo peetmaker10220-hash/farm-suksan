@@ -46,7 +46,12 @@ body.strayon #zoom{bottom:calc(env(safe-area-inset-bottom) + 170px)}
 body.edit #stray,body.visit #stray,body.visit #bSeed{display:none!important}
 #zoom button.on{background:#d9f5c8}
 .plot.sowhl{filter:brightness(1.15) drop-shadow(0 0 6px #9be37a)}
-</style>
+
+#bMail{position:relative}#bMail .mdot{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#ff4f7e;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+#bMail .mdot[hidden]{display:none}
+#bMail.ping{animation:mping .9s ease 2}@keyframes mping{0%,100%{transform:scale(1)}30%{transform:scale(1.25) rotate(-8deg)}60%{transform:scale(1.1) rotate(6deg)}}
+body.visit #bMail{display:none!important}
+
 
 <style>
 #view{position:fixed;inset:0;overflow:auto;scrollbar-width:none;overscroll-behavior:none}
@@ -271,7 +276,7 @@ body.trayon #zoom{bottom:calc(env(safe-area-inset-bottom) + 170px)}
  <span class="sp"></span>
  <div class="pill" data-act="open" data-s="weather"><span class="ic" id="hWxI" style="background:#e0f2ff">☀️</span><span id="hWx">ฤดูร้อน</span></div>
 </header>
-<div id="zoom"><button data-act="online" aria-label="เพื่อน" title="เพื่อนออนไลน์">🌐</button><button data-act="stray" id="bSeed" aria-label="เมล็ด" title="ถุงเมล็ด">🌱</button><button data-act="edit" aria-label="จัดฟาร์ม" title="จัดฟาร์ม">🛠️</button><button data-act="zoom" data-z="1" aria-label="ขยาย">＋</button><button data-act="zoom" data-z="-1" aria-label="ย่อ">－</button></div>
+<div id="zoom"><button data-act="online" aria-label="เพื่อน" title="เพื่อนออนไลน์">🌐</button><button data-act="open" data-s="mailbox" id="bMail" aria-label="จดหมาย" title="กล่องจดหมาย">✉️<span class="mdot" id="dMail" hidden></span></button><button data-act="stray" id="bSeed" aria-label="เมล็ด" title="ถุงเมล็ด">🌱</button><button data-act="edit" aria-label="จัดฟาร์ม" title="จัดฟาร์ม">🛠️</button><button data-act="zoom" data-z="1" aria-label="ขยาย">＋</button><button data-act="zoom" data-z="-1" aria-label="ย่อ">－</button></div>
 <div id="tool" hidden></div>
 <div id="editbar" hidden></div>
 <div id="tray" hidden></div>
@@ -2287,7 +2292,7 @@ function charcoalSim(dt,t){
  }else if(t-c.sickT>8*3600e3){c.sick=false;c.bond=Math.max(0,c.bond-10)}
  if(!c.sick&&c.bond>=CH_GIFT_BOND&&!c.gift){
   if(!c.giftT)c.giftT=t+(15+Math.random()*25)*60e3*(c.bond>=90?.6:1);
-  else if(t>=c.giftT){c.gift=chPickGift();c.giftT=0}
+  else if(t>=c.giftT){const g=chPickGift();c.giftT=0;c.gifts++;inboxAdd({ic:'🐈‍⬛',title:'ชาโคลคาบของมาให้! 💕',txt:'ชาโคลแอบไปคาบ '+chGiftTxt(g)+' มาวางไว้หน้าบ้าน',gift:g,t})}
  }
  if(c.bond<CH_GIFT_BOND)c.giftT=0;
 }
@@ -2555,7 +2560,7 @@ function guardOn(t){return EV().guard.until>t}
 function trainedDogs(){return S.pets.filter(p=>PETS[p.k]&&PETS[p.k].kind==='dog')}
 function hasDogSchool(){return S.blds.some(b=>b.k==='dogschool')}
 function dogsOn(t){return EV().dog.until>t&&hasDogSchool()&&trainedDogs().length>0}
-function addNews(icon,title,txt){const e=EV();e.news.push({icon,title,txt,t:now()});if(e.news.length>8)e.news.shift()}
+function addNews(icon,title,txt){inboxAdd({ic:icon,title,txt})}
 const MERCHANT_MUL=[8,10,12];
 function merchantPrice(r){const I=rareInfo(r);return Math.round(I.price*(MERCHANT_MUL[hstr(r)%3])/10)*10}
 function evSim(dt,t){
@@ -3008,6 +3013,58 @@ function custRPG(c){
  const pool=c.age==='kid'?(female?['girl']:['boy']):c.age==='old'?(female?['oldwoman','grumpy']:['oldman']):(female?['gingham','lavender','glassgirl','goth']:['vest','glasses']);
  const ok=pool.filter(rpgOK);return ok.length?ok[h%ok.length]:null}
 
+// ===== กล่องจดหมาย: แจ้งเตือน + ของให้กดรับ + จดหมายจากเพื่อน =====
+function inbox(){if(!S.inbox)S.inbox=[];return S.inbox}
+function inboxAdd(o){const L=inbox();L.unshift(Object.assign({id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),t:now(),read:false},o,{t:o.t||now()}));
+ while(L.length>60){const i=L.map(x=>!!(x.items||x.gift)&&!x.claimed).lastIndexOf(false);if(i<0)break;L.splice(i,1)}
+ mailPing();}
+function mailUnread(){return inbox().filter(x=>!x.read||((x.items||x.gift)&&!x.claimed)).length}
+function mailPing(){const b=document.getElementById('bMail');if(!b)return;updMailBadge();b.classList.remove('ping');void b.offsetWidth;b.classList.add('ping')}
+function updMailBadge(){const d=document.getElementById('dMail');if(!d)return;const n=mailUnread();d.hidden=!n;d.textContent=n>9?'9+':n}
+function agoTxt(t){const s=(now()-t)/1000;if(s<60)return'เมื่อกี้';if(s<3600)return Math.floor(s/60)+' นาทีที่แล้ว';if(s<86400)return Math.floor(s/3600)+' ชม.ที่แล้ว';return Math.floor(s/86400)+' วันที่แล้ว'}
+function mailClaim(id){const x=inbox().find(m=>m.id===id);if(!x||x.claimed)return;
+ const its=[];if(x.gift){if(x.gift.coins)its.push(['$',x.gift.coins]);else its.push([x.gift.id,x.gift.n||1])}
+ if(x.items)for(const [k,n] of Object.entries(x.items))its.push([k,n]);
+ const need=its.filter(([k])=>k!=='$').reduce((a,[,n])=>a+n,0);if(need>room())return toast('📦 โกดังเต็ม! ขายของหรืออัปเกรดโกดังก่อนแล้วค่อยกดรับนะ','warn');
+ for(const [k,n] of its){if(k==='$')earn(n);else{const [id,q]=k.split('@');give(id,n,+(q||0))}}
+ x.claimed=true;x.read=true;fx('🎁 '+(x.txt||'').replace(/<[^>]*>/g,'').slice(0,40));saveLocal();renderSheet(true);updMailBadge()}
+SHEETS.mailbox=function(tab){
+ const tabs=[['in','📬 กล่องจดหมาย'],['write','✍️ เขียนถึงเพื่อน']];
+ if(tab==='write'){
+  if(!ON)return{title:'✉️ จดหมาย',tabs,static:true,body:`<div class="note">${typeof FB_STATE!=='undefined'&&FB_STATE==='loading'?'⏳ กำลังเชื่อมต่อระบบออนไลน์…':'การส่งจดหมายถึงเพื่อนใช้ได้เมื่อเปิดเกมจากลิงก์เว็บและต่ออินเทอร์เน็ต'}</div>`};
+  let b='';
+  if(!S.farmName)b+=`<div class="note">ตั้งชื่อฟาร์มก่อนนะ เพื่อนจะเห็นจดหมายมาจากชื่อนี้</div><div class="row"><input class="inp" id="farmName" maxlength="24" placeholder="ชื่อฟาร์มของฉัน" style="flex:1"><button class="btn g" data-act="setname">บันทึก</button></div>`;
+  if(!friendCache.length){loadFriends().then(()=>{if(sheet&&sheet.name==='mailbox')renderSheet(true)});b+='<div class="note">⏳ กำลังโหลดรายชื่อเพื่อน… (ถ้ายังไม่มีเพื่อน ชวนเพื่อนมาเล่นลิงก์เดียวกันก่อนนะ)</div>';return{title:'✉️ จดหมาย',tabs,static:true,body:b}}
+  b+=`<div class="h3">ถึง</div><select class="inp" id="mlTo">${friendCache.map(f=>`<option value="${esc(f.uid)}">${esc(f.disp)} (Lv.${f.lvl||1})</option>`).join('')}</select>
+  <div class="h3" style="margin-top:8px">ข้อความ</div><textarea class="inp" id="mlTx" maxlength="200" rows="4" style="width:100%;resize:vertical" placeholder="เขียนถึงเพื่อน… (ไม่เกิน 200 ตัวอักษร)"></textarea>
+  <div class="row end" style="margin-top:8px"><button class="btn o" data-act="mlsend">💌 ส่งจดหมาย</button></div>
+  <div class="note">จดหมายจะส่งในชื่อฟาร์ม “${esc(S.farmName||'ฟาร์มไม่มีชื่อ')}” · อยากส่งของด้วย ให้ไปที่ฟาร์มเพื่อนแล้วกด 🎁 ส่งของขวัญ</div>`;
+  return{title:'✉️ จดหมาย',tabs,static:true,body:b};
+ }
+ const L=inbox();let b='';
+ const unclaimed=L.filter(x=>(x.items||x.gift)&&!x.claimed).length;
+ if(unclaimed>1)b+=`<div class="row end" style="margin-bottom:6px"><button class="btn g" data-act="mlall">🎁 รับทั้งหมด (${unclaimed})</button></div>`;
+ if(!L.length)b+='<div class="note">ยังไม่มีจดหมาย 📭</div>';
+ for(const x of L){const can=(x.items||x.gift)&&!x.claimed;
+  b+=`<div class="card${x.read?'':' unread'}" style="${x.read?'':'border-color:#ff9fbf;background:#fff6fa'}"><span class="ie">${x.ic||'📩'}</span><div class="tx"><b>${esc(x.title||'')}</b><small>${x.from?esc(x.txt||''):(x.txt||'')}<br><span style="opacity:.6">${agoTxt(x.t)}</span></small></div>${can?`<button class="btn g" data-act="mlclaim" data-id="${x.id}">รับ</button>`:(x.items||x.gift)?'<small style="opacity:.6">รับแล้ว ✓</small>':x.fuid&&ON?`<button class="btn b" data-act="mlreply" data-u="${esc(x.fuid)}">ตอบ</button>`:''}</div>`}
+ if(L.some(x=>x.read&&!((x.items||x.gift)&&!x.claimed)))b+=`<div class="row end" style="margin-top:6px"><button class="btn" data-act="mlclear">🧹 ลบที่อ่านแล้ว</button></div>`;
+ setTimeout(()=>{let ch=false;for(const x of inbox())if(!x.read){x.read=true;ch=true}if(ch){updMailBadge();saveLocal()}},1200);
+ return{title:'✉️ จดหมาย',tabs,static:true,body:b};
+};
+setTimeout(()=>Object.assign(ACT,{
+ mlclaim:d=>mailClaim(d.id),
+ mlall:()=>{for(const x of [...inbox()])if((x.items||x.gift)&&!x.claimed){mailClaim(x.id);if(!x.claimed)break}},
+ mlclear:()=>{S.inbox=inbox().filter(x=>(x.items||x.gift)&&!x.claimed||!x.read);saveLocal();renderSheet(true)},
+ mlreply:d=>{openSheet('mailbox','write');setTimeout(()=>{const s=document.getElementById('mlTo');if(s)s.value=d.u},80)},
+ mlsend:async()=>{if(!ON)return;const to=$('#mlTo').value,tx=$('#mlTx').value.trim().slice(0,200);if(!to||!tx)return toast('เขียนข้อความก่อนนะ','warn');
+  try{await ON.db.collection('mail').add({to,from:ON.uid,fromName:(homeS||S).farmName||'ฟาร์มไม่มีชื่อ',type:'msg',text:tx,ts:now()});toast('💌 ส่งจดหมายแล้ว!','good');$('#mlTx').value=''}
+  catch(e){toast('ส่งไม่สำเร็จ ลองใหม่อีกครั้ง','warn')}}
+}),0);
+// ย้ายของขวัญชาโคลที่ค้างอยู่ (เซฟเก่า) เข้ากล่องจดหมาย
+setTimeout(()=>{try{const c=CH();if(c&&c.gift){const g=c.gift;c.gift=null;inboxAdd({ic:'🐈‍⬛',title:'ชาโคลคาบของมาให้! 💕',txt:'ชาโคลแอบไปคาบ '+chGiftTxt(g)+' มาวางไว้หน้าบ้าน',gift:g})}
+ const e=EV();if(e.news&&e.news.length){for(const n of e.news)inboxAdd({ic:n.icon,title:n.title,txt:n.txt,t:n.t});e.news=[]}updMailBadge()}catch(_){}},1500);
+setInterval(updMailBadge,3000);
+
 /* =========================================================
    แผนที่ตกปลา: ทะเลสาบ ท่าเทียบเรือ เงาปลาว่ายน้ำ (แตะเงาปลาเพื่อเหวี่ยงเบ็ด)
    ========================================================= */
@@ -3207,11 +3264,10 @@ async function initOnline(db,user,uid){
    for(const d of snap.docs){if(mailDone.has(d.id))continue;const m=d.data();if(!m)continue;
     mailDone.add(d.id);
     withHome(()=>{
-     if(m.type==='gift'){let ok=true;for(const [k,n] of Object.entries(m.items||{})){if(!ITEMS[k])continue;if(room()<n){ok=false;break}}
-      if(!ok){mailDone.delete(d.id);return}
-      for(const [k,n] of Object.entries(m.items||{}))if(ITEMS[k])give(k.split('@')[0],n,+(k.split('@')[1]||0));
-      toast('🎁 '+(m.fromName||'เพื่อน')+' ส่งของขวัญมาให้: '+Object.entries(m.items||{}).map(([k,n])=>ITEMS[k.split('@')[0]].e+'×'+n).join(' '),'good')}
-     if(m.type==='paid'){earn(+m.coins||0);toast('💰 '+(m.fromName||'เพื่อน')+' ซื้อของจากแผงของคุณ +'+fmt(m.coins)+' 🪙','good')}
+     if(m.type==='gift'){const its={};for(const [k,n] of Object.entries(m.items||{}))if(ITEMS[k.split('@')[0]])its[k]=n;
+      inboxAdd({ic:'🎁',title:(m.fromName||'เพื่อน')+' ส่งของขวัญมาให้',txt:Object.entries(its).map(([k,n])=>ITEMS[k.split('@')[0]].e+' '+ITEMS[k.split('@')[0]].n+' ×'+n).join(', '),items:its,from:m.fromName||'เพื่อน',t:m.ts})}
+     if(m.type==='msg'&&m.text){inboxAdd({ic:'💌',title:'จดหมายจาก '+(m.fromName||'เพื่อน'),txt:String(m.text).slice(0,300),from:m.fromName||'เพื่อน',fuid:m.from,t:m.ts})}
+     if(m.type==='paid'){earn(+m.coins||0);inboxAdd({ic:'💰',title:(m.fromName||'เพื่อน')+' ซื้อของจากแผงของคุณ',txt:'ได้เงิน +'+fmt(m.coins)+' 🪙 (เข้ากระเป๋าแล้ว)'});toast('💰 '+(m.fromName||'เพื่อน')+' ซื้อของจากแผงของคุณ +'+fmt(m.coins)+' 🪙','good')}
     });
     d.id&&db.doc('mail/'+d.id).delete().catch(()=>{});
    }
@@ -3219,7 +3275,7 @@ async function initOnline(db,user,uid){
   },()=>{});
   db.collection('shops').where('seller','==',uid).onSnapshot(snap=>{
    myListings=snap.docs.map(d=>Object.assign({id:d.id},d.data()));
-   for(const l of myListings)if(l.status==='sold'&&!soldDone.has(l.id)){soldDone.add(l.id);withHome(()=>{earn(+l.price||0);toast('💰 เพื่อนซื้อ '+ITEMS[l.k].n+' ×'+l.n+' จากแผงของคุณ +'+fmt(l.price)+' 🪙','good')});db.doc('shops/'+l.id).delete().catch(()=>{})}
+   for(const l of myListings)if(l.status==='sold'&&!soldDone.has(l.id)){soldDone.add(l.id);withHome(()=>{earn(+l.price||0);inboxAdd({ic:'💰',title:'ขายของในตลาดนัดได้แล้ว',txt:(ITEMS[l.k]?ITEMS[l.k].e+' '+ITEMS[l.k].n:l.k)+' ×'+l.n+' → +'+fmt(l.price)+' 🪙 (เข้ากระเป๋าแล้ว)'});toast('💰 เพื่อนซื้อ '+ITEMS[l.k].n+' ×'+l.n+' จากแผงของคุณ +'+fmt(l.price)+' 🪙','good')});db.doc('shops/'+l.id).delete().catch(()=>{})}
    if(sheet&&(sheet.name==='online'))renderSheet();
   },()=>{});
  }catch(e){}
