@@ -327,6 +327,7 @@ textarea.inp{height:110px;font-size:12px;user-select:text;-webkit-user-select:te
 .qual1{color:#2e86c1}.qual2{color:#d68910}
 .cust{background:#fff;border:2px solid #ead9b5;border-radius:16px;padding:8px 10px;display:flex;gap:10px;align-items:center;margin-bottom:8px}
 .cust .face{font-size:40px}
+.mover.cust{background:none;border:0;padding:0;display:block;margin:0;border-radius:0}
 .skt{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
 .lock{font-size:12px;color:#a33a30;font-weight:700}
 #dlg{position:fixed;inset:0;z-index:97;background:rgba(40,25,10,.45);display:grid;place-items:center;padding:20px}
@@ -3001,6 +3002,12 @@ SHEETS.fmarket=function(tab){
  return{title,tabs,static:true,body:b};
 };
 
+// ===== ลูกค้าร้านอาหารใช้โมเดลจิบิเดินได้ =====
+function custRPG(c){
+ const h=Math.abs(hstr(c.n+c.f+(c.id||''))|0);const female=c.g?c.g==='f':((h>>1)&255)%2===0;
+ const pool=c.age==='kid'?(female?['girl']:['boy']):c.age==='old'?(female?['oldwoman','grumpy']:['oldman']):(female?['gingham','lavender','glassgirl','goth']:['vest','glasses']);
+ const ok=pool.filter(rpgOK);return ok.length?ok[h%ok.length]:null}
+
 /* =========================================================
    แผนที่ตกปลา: ทะเลสาบ ท่าเทียบเรือ เงาปลาว่ายน้ำ (แตะเงาปลาเพื่อเหวี่ยงเบ็ด)
    ========================================================= */
@@ -3417,7 +3424,7 @@ function syncMovers(){
   const key='C'+c.id;seen.add(key);let m=movers.get(key);
   if(!m){m=newMover(key,'person cust',{act:'cust',cid:c.id});placeMover(m,rx+1.5+Math.random(),ROAD[0]+.5)}
   m.seat=[rx+.6+(k%4)*1.15,ry+3.9+Math.floor(k/4)*1.1];m.sp=SPEED.cust;m.leaving=false;
-  setContent(m,'c'+Object.keys(c.want).join(),personSVG(custLook(c)),Object.keys(c.want).map(x=>ITEMS[x].e).join(''),'',44,72);
+  {const rp=custRPG(c);const bub=Object.keys(c.want).map(x=>ITEMS[x].e).join('');if(rp){m.rpg=rp;m.pose='rpg';const sp=rpgImg(rp,80);setContent(m,'c'+rp+Object.keys(c.want).join(),sp[0],bub,'',sp[1],sp[2])}else{m.rpg=null;setContent(m,'c'+Object.keys(c.want).join(),personSVG(custLook(c)),bub,'',44,72)}}
  });
  // สัตว์เลี้ยงวิ่งทั่วฟาร์ม
  if(!homeS){syncVillagers(seen);syncEventMovers(seen,t);syncNurse(seen);syncWorkers(seen,t)}
