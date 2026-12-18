@@ -32,6 +32,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* โหมดเบาสำหรับมือถือ: ลดเอฟเฟกต์ที่กินหน่วยความจำ (กัน Safari บน iPhone เด้ง) */
 html.lite .rip,html.lite .foam,html.lite body.edit .foam{animation:none!important}
 html.lite .deco,html.lite .deco.mv{filter:none!important}
+</style>
 
 </head>
 <body>
@@ -51,6 +52,7 @@ body.edit #stray,body.visit #stray,body.visit #bSeed{display:none!important}
 #bMail .mdot[hidden]{display:none}
 #bMail.ping{animation:mping .9s ease 2}@keyframes mping{0%,100%{transform:scale(1)}30%{transform:scale(1.25) rotate(-8deg)}60%{transform:scale(1.1) rotate(6deg)}}
 body.visit #bMail{display:none!important}
+</style>
 
 
 <style>
@@ -276,7 +278,7 @@ body.trayon #zoom{bottom:calc(env(safe-area-inset-bottom) + 170px)}
  <span class="sp"></span>
  <div class="pill" data-act="open" data-s="weather"><span class="ic" id="hWxI" style="background:#e0f2ff">☀️</span><span id="hWx">ฤดูร้อน</span></div>
 </header>
-<div id="zoom"><button data-act="online" aria-label="เพื่อน" title="เพื่อนออนไลน์">🌐</button><button data-act="open" data-s="mailbox" id="bMail" aria-label="จดหมาย" title="กล่องจดหมาย">✉️<span class="mdot" id="dMail" hidden></span></button><button data-act="stray" id="bSeed" aria-label="เมล็ด" title="ถุงเมล็ด">🌱</button><button data-act="edit" aria-label="จัดฟาร์ม" title="จัดฟาร์ม">🛠️</button><button data-act="zoom" data-z="1" aria-label="ขยาย">＋</button><button data-act="zoom" data-z="-1" aria-label="ย่อ">－</button></div>
+<div id="zoom"><button data-act="online" aria-label="เพื่อน" title="เพื่อนออนไลน์">🌐</button><button data-act="gohome" id="bHome" aria-label="กลับบ้าน" title="กลับไปที่บ้าน">🏠</button><button data-act="open" data-s="mailbox" id="bMail" aria-label="จดหมาย" title="กล่องจดหมาย">✉️<span class="mdot" id="dMail" hidden></span></button><button data-act="stray" id="bSeed" aria-label="เมล็ด" title="ถุงเมล็ด">🌱</button><button data-act="edit" aria-label="จัดฟาร์ม" title="จัดฟาร์ม">🛠️</button><button data-act="zoom" data-z="1" aria-label="ขยาย">＋</button><button data-act="zoom" data-z="-1" aria-label="ย่อ">－</button></div>
 <div id="tool" hidden></div>
 <div id="editbar" hidden></div>
 <div id="tray" hidden></div>
@@ -3064,6 +3066,29 @@ setTimeout(()=>Object.assign(ACT,{
 setTimeout(()=>{try{const c=CH();if(c&&c.gift){const g=c.gift;c.gift=null;inboxAdd({ic:'🐈‍⬛',title:'ชาโคลคาบของมาให้! 💕',txt:'ชาโคลแอบไปคาบ '+chGiftTxt(g)+' มาวางไว้หน้าบ้าน',gift:g})}
  const e=EV();if(e.news&&e.news.length){for(const n of e.news)inboxAdd({ic:n.icon,title:n.title,txt:n.txt,t:n.t});e.news=[]}updMailBadge()}catch(_){}},1500);
 setInterval(updMailBadge,3000);
+
+// ===== กันหลุดออกนอกแมพ + ปุ่มกลับบ้าน =====
+function farmBounds(){const ps=[P(0,0),P(MW,0),P(0,MH),P(MW,MH)];const xs=ps.map(p=>p.x),ys=ps.map(p=>p.y);return{x0:Math.min(...xs)-200,x1:Math.max(...xs)+200,y0:Math.min(...ys)-250,y1:Math.max(...ys)+150}}
+let _clampBusy=false;
+function clampView(){
+ if(_clampBusy||document.body.classList.contains('fishing'))return;const v=document.getElementById('view');if(!v||!Z)return;
+ const cx=(v.scrollLeft+v.clientWidth/2)/Z,cy=(v.scrollTop+v.clientHeight/2)/Z;
+ // แปลงกลับเป็นพิกัดช่อง แล้วจำกัดให้อยู่ในเขตฟาร์ม (บวกขอบเล็กน้อย)
+ const a=(cx-OX)/(TW/2),b=(cy-OY)/(TH/2);let gx=(a+b)/2,gy=(b-a)/2;
+ gx=Math.min(MW+3,Math.max(-3,gx));gy=Math.min(MH+5,Math.max(-4,gy));
+ const q=P(gx,gy);const nx=q.x,ny=q.y;
+ if(Math.abs(nx-cx)>1||Math.abs(ny-cy)>1){_clampBusy=true;v.scrollLeft=nx*Z-v.clientWidth/2;v.scrollTop=ny*Z-v.clientHeight/2;_clampBusy=false}
+}
+function centerHome(){const v=document.getElementById('view');const [hx,hy]=lay('house');const f=P(hx+4,hy+5);setZoomAt(Math.max(Z,.8),f.x,f.y,v.clientWidth/2,v.clientHeight/2)}
+setTimeout(()=>{
+ const v=document.getElementById('view');if(v)v.addEventListener('scroll',clampView,{passive:true});
+ Object.assign(ACT,{gohome:()=>{if(typeof visiting!=='undefined'&&visiting)return goHome();centerHome()}});
+ // iPhone: หลังพิมพ์ในช่องกรอก หน้าจอมักค้างเลื่อนอยู่ — ดึงกลับให้
+ document.addEventListener('focusout',e=>{if(e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))setTimeout(()=>{if(!document.activeElement||!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))window.scrollTo(0,0)},120)});
+ window.addEventListener('scroll',()=>{if(window.scrollY||window.scrollX){if(!document.activeElement||!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))window.scrollTo(0,0)}},{passive:true});
+ if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(!document.activeElement||!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))window.scrollTo(0,0)});
+ clampView();
+},0);
 
 /* =========================================================
    แผนที่ตกปลา: ทะเลสาบ ท่าเทียบเรือ เงาปลาว่ายน้ำ (แตะเงาปลาเพื่อเหวี่ยงเบ็ด)
