@@ -2948,6 +2948,32 @@ function endSeedDrag(e){
 }
 document.addEventListener('pointerup',endSeedDrag);document.addEventListener('pointercancel',e=>{if(sdrag&&sdrag.g)endSeedDrag(e);else sdrag=null});
 
+// ===== ระบบออนไลน์ผ่าน Firebase (ใช้กับลิงก์ GitHub Pages / เว็บทั่วไป) =====
+var FB_STATE=null;
+const FB_CFG={apiKey:"AIzaSyAnoYLdQZQf-WsK4JZBbXrQDTQDrvUNJ9k",authDomain:"farm-suksan.firebaseapp.com",projectId:"farm-suksan",storageBucket:"farm-suksan.firebasestorage.app",messagingSenderId:"97068809215",appId:"1:97068809215:web:d2986090c9ca3160f7c5ca"};
+function fbLoad(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function initFirebaseOnline(){
+ if(ON||FB_STATE)return;
+ if(!/^https?:$/.test(location.protocol))return;
+ if(/claude\.ai|claudeusercontent|anthropic/.test(location.hostname))return;
+ FB_STATE='loading';
+ try{
+  const V='https://www.gstatic.com/firebasejs/10.14.1/';
+  await fbLoad(V+'firebase-app-compat.js');await fbLoad(V+'firebase-auth-compat.js');await fbLoad(V+'firebase-firestore-compat.js');
+  const fb=window.firebase;const app=fb.apps.length?fb.app():fb.initializeApp(FB_CFG);
+  const auth=fb.auth();
+  const u=await new Promise((ok,no)=>{const off=auth.onAuthStateChanged(x=>{if(x){off();ok(x)}});auth.signInAnonymously().catch(no)});
+  const db=fb.firestore();
+  if(!fb.firestore.DocumentReference.prototype.acquire)fb.firestore.DocumentReference.prototype.acquire=async function(){return{acquired:true}};
+  const user={profiles:async()=>({}),id:async()=>u.uid};
+  if(ON)return;
+  await initOnline(db,user,u.uid);
+  FB_STATE='ok';
+  if(sheet&&sheet.name==='online'){loadFriends().then(()=>renderSheet(true))}
+ }catch(e){FB_STATE='fail';console.warn('firebase',e)}
+}
+setTimeout(initFirebaseOnline,2500);
+
 /* =========================================================
    แผนที่ตกปลา: ทะเลสาบ ท่าเทียบเรือ เงาปลาว่ายน้ำ (แตะเงาปลาเพื่อเหวี่ยงเบ็ด)
    ========================================================= */
@@ -3263,6 +3289,7 @@ async function sendGift(fuid){
 const invOptions=s=>Object.keys(s.inv).filter(k=>!['seed','sup'].includes(ITEMS[pk(k).id].cat)||true).map(k=>{const {id,q}=pk(k);return `<option value="${k}">${ITEMS[id].e} ${ITEMS[id].n}${q?' '+QS[q]:''} (มี ${s.inv[k]})</option>`}).join('');
 SHEETS.online=function(tab){
  const tabs=[['friends','👫 เพื่อน'],['myshop','🏪 แผงขายของฉัน']];
+ if(!ON&&FB_STATE)return{title:'🌐 ออนไลน์',static:true,body:`<div class="note">${FB_STATE==='loading'?'⏳ กำลังเชื่อมต่อระบบออนไลน์… ลองกดใหม่อีกครั้งในไม่กี่วินาที':'⚠️ เชื่อมต่อระบบออนไลน์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดเกมใหม่อีกครั้ง'}</div>`};
  if(!ON)return{title:'🌐 ออนไลน์',static:true,body:`<div class="note">ระบบออนไลน์ใช้ได้เมื่อเปิดเกมผ่านลิงก์บน claude.ai และล็อกอินอยู่<br>เจ้าของลิงก์ต้องแชร์ให้เพื่อนเป็น <b>Contributor</b> เพื่อนถึงจะเล่นและบันทึกได้</div>`};
  let b='';
  if(tab==='myshop'){
