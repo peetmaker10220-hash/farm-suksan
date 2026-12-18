@@ -2032,7 +2032,8 @@ const SHEETS={
   return{title:'🛒 ร้านค้าป้าแดง',tabs,body:b};
  },
  market(tab){
-  const tabs=[['sell','💰 ขายของ'],['orders','🚚 ออเดอร์']];
+  const tabs=[['sell','💰 ขายของ'],['orders','🚚 ออเดอร์'],['fm','🛍️ ตลาดนัดเพื่อน']];
+  if(tab==='fm'){setTimeout(()=>openSheet('fmarket','buy'),0);return{title:'💰 ตลาด',tabs,static:true,body:'<div class="note">กำลังเปิดตลาดนัด…</div>'}}
   if(tab==='orders')return Object.assign(SHEETS.orders(),{tabs});
   const keys=Object.keys(S.inv).sort((a,b)=>{const ca=ITEMS[pk(a).id].cat,cb=ITEMS[pk(b).id].cat;return ca<cb?-1:ca>cb?1:a<b?-1:1});
   let b=`<div class="note">ราคาขึ้นลงตามความต้องการ ขายของชนิดเดียวกันเยอะๆ ราคาจะตกลง แล้วค่อยฟื้นกลับ · ▲ ราคากำลังขึ้น ▼ กำลังลง</div><div class="grid">`;
@@ -2822,8 +2823,8 @@ function greetLine(){const t=now(),h=new Date().getHours();const L=GREETS.slice(
  if(CH().sick)L.push('สวัสดีค่ะ... ชาโคลดูไม่ค่อยสบาย ไปหาพยาบาลน้ำหวานกันเถอะ 🩺');
  return pick(L)}
 SHEETS.welcome=function(){const a=ASSETS&&ASSETS.ch_me_act;
- return{title:'🌸 '+(S.farmName||'ฟาร์มสุขสันต์'),body:`<div class="welc">${a?`<img src="${a[0]}" alt="" style="height:170px;width:auto;flex:0 0 auto;filter:drop-shadow(0 4px 4px rgba(90,50,70,.25))">`:''}<div class="wsay">${greetLine()}</div></div><div style="text-align:center;margin:12px 0 4px"><button class="btn g" data-act="welcdone">เริ่มเล่นกันเลย! 🌱</button></div>`}};
-let _welcomed=false;
+ return{title:'🌸 '+(S.farmName||'ฟาร์มสุขสันต์'),body:`<div class="welc">${a?`<img src="${a[0]}" alt="" style="height:170px;width:auto;flex:0 0 auto;filter:drop-shadow(0 4px 4px rgba(90,50,70,.25))">`:''}<div class="wsay">${_wline||(_wline=greetLine())}</div></div><div style="text-align:center;margin:12px 0 4px"><button class="btn g" data-act="welcdone">เริ่มเล่นกันเลย! 🌱</button></div>`}};
+let _welcomed=false,_wline='';
 function showWelcome(){if(_welcomed||homeS)return;_welcomed=true;openSheet('welcome')}
 
 // ===== เดินแบบขยับขา (เฟรมจาก Chibi Farming RPG / Chibi Farm Character Sprite Sheet) =====
@@ -2973,6 +2974,32 @@ async function initFirebaseOnline(){
  }catch(e){FB_STATE='fail';console.warn('firebase',e)}
 }
 setTimeout(initFirebaseOnline,2500);
+
+// ===== ตลาดนัดเพื่อน: รวมของที่ทุกคนวางขาย ซื้อได้ในที่เดียว =====
+var fmCache=null,fmBusy=false;
+async function loadMarket(){
+ if(!ON||fmBusy)return;fmBusy=true;
+ try{const snap=await ON.db.collection('shops').where('status','==','open').get();
+  fmCache=snap.docs.map(d=>Object.assign({id:d.id},d.data())).filter(l=>ITEMS[l.k]).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,120);
+ }catch(e){fmCache=[]}
+ fmBusy=false;if(sheet&&sheet.name==='fmarket')renderSheet(true);
+}
+SHEETS.fmarket=function(tab){
+ const tabs=[['buy','🛍️ ซื้อของ'],['sell','🏪 ของที่ฉันวางขาย']];
+ const title='🛍️ ตลาดนัดเพื่อน';
+ if(!ON)return{title,static:true,body:`<div class="note">${FB_STATE==='loading'?'⏳ กำลังเชื่อมต่อระบบออนไลน์… ลองเปิดใหม่ในไม่กี่วินาที':'ตลาดนัดใช้ได้เมื่อเปิดเกมจากลิงก์เว็บและต่ออินเทอร์เน็ตอยู่'}</div>`};
+ if(tab==='sell'){const o=SHEETS.online('myshop');return{title,tabs,static:true,body:'<div class="note">ของที่วางขายจะไปขึ้นในตลาดนัดให้เพื่อนทุกคนเห็น · เงินเข้าเองเมื่อมีคนซื้อ (ถ้าออฟไลน์อยู่ จะได้ตอนเปิดเกมครั้งถัดไป)</div>'+o.body}}
+ if(!fmCache){loadMarket();return{title,tabs,static:true,body:'<div class="note">⏳ กำลังโหลดของในตลาด…</div>'}}
+ const mine=fmCache.filter(l=>l.seller===ON.uid).length;
+ const ls=fmCache.filter(l=>l.seller!==ON.uid);
+ let b=`<div class="row" style="justify-content:space-between;align-items:center"><div class="note" style="flex:1;margin:0">ของ ${ls.length} รายการจากเพื่อน · ของฉันวางอยู่ ${mine} รายการ</div>${btn('🔄','fmreload',{},'b')}</div>`;
+ if(!ls.length)b+='<div class="note">ยังไม่มีใครวางขาย ลองไปที่แท็บ “ของที่ฉันวางขาย” แล้ววางของคนแรกเลย!</div>';
+ else{b+='<div class="grid">';
+  for(const l of ls){const it=ITEMS[l.k];const ref=Math.round(it.p*l.n);const deal=l.price<=ref?'<small style="color:#3a9a4a">คุ้ม!</small>':'';
+   b+=card(it.e,it.n+' ×'+l.n+(l.q?' '+QS[l.q]:''),`${fmt(l.price)}🪙 ${deal}<br><small>โดย ${esc(l.sellerName||'เพื่อน')}</small>`,btn('ซื้อ','buylist',{id:l.id},'o'))}
+  b+='</div>'}
+ return{title,tabs,static:true,body:b};
+};
 
 /* =========================================================
    แผนที่ตกปลา: ทะเลสาบ ท่าเทียบเรือ เงาปลาว่ายน้ำ (แตะเงาปลาเพื่อเหวี่ยงเบ็ด)
@@ -3244,7 +3271,7 @@ function renderVisitBar(){
  el.innerHTML=`<b>🏡 ${esc(visiting.name)}</b><button class="btn o" data-act="fshop" data-u="${esc(visiting.uid)}">🛒 แผงขายของ</button><button class="btn b" data-act="giftto" data-u="${esc(visiting.uid)}">🎁 ส่งของขวัญ</button><button class="btn" data-act="gohome">🏠 กลับบ้าน</button>`;
 }
 async function buyListing(id){
- if(!ON)return;
+ if(!ON)return;const back=sheet&&sheet.name;
  const ref=ON.db.doc('shops/'+id);
  try{
   const snap=await ref.get();if(!snap.exists)return toast('ของชิ้นนี้ไม่มีแล้ว','warn');
@@ -3256,7 +3283,7 @@ async function buyListing(id){
   await ref.set(Object.assign({},again.data(),{status:'sold',buyer:ON.uid,soldAt:now()}));
   withHome(()=>{spend(l.price);give(l.k,l.n,l.q||0)});
   toast('🛍️ ซื้อ '+ITEMS[l.k].n+' ×'+l.n+' แล้ว!','good');saveHome();
-  openSheet('fshop',null,l.seller);
+  if(back==='fmarket'){fmCache=null;openSheet('fmarket','buy')}else openSheet('fshop',null,l.seller);
  }catch(e){toast('ซื้อไม่สำเร็จ ลองใหม่อีกครั้ง','warn')}
 }
 function saveHome(){if(homeS){const v=S;S=homeS;saveLocal();homeS=S;S=v}else saveLocal()}
@@ -3300,6 +3327,7 @@ SHEETS.online=function(tab){
   if(open.length<S.shopSlots){const s0=Object.keys(S.inv)[0];b+=`<div class="h3">วางขายใหม่</div><select class="inp" id="lsItem">${invOptions(S)}</select><div class="row" style="margin-top:6px"><input class="inp" id="lsQty" type="number" min="1" value="1" style="flex:1" placeholder="จำนวน"><input class="inp" id="lsPrice" type="number" min="1" value="${s0?sellPrice(pk(s0).id,pk(s0).q):10}" style="flex:1" placeholder="ราคารวม"></div><div class="row end" style="margin-top:6px">${btn('วางขาย','list',{},'o',!Object.keys(S.inv).length)}</div>`}
   return{title:'🌐 ออนไลน์',tabs,static:true,body:b};
  }
+ b+=`<div class="row" style="margin-bottom:8px">${btn('🛍️ ไปตลาดนัดเพื่อน','fmarket',{},'o')}</div>`;
  b+=`<div class="note">เพื่อนที่เล่นลิงก์เดียวกันจะขึ้นที่นี่ · 🟢 = ออนไลน์ใน 3 นาทีที่ผ่านมา</div><div class="row end">${btn('🔄 รีเฟรช','friendsreload',{},'b')}</div><div id="flist">`;
  if(!friendCache.length)b+='<div class="note">ยังไม่มีเพื่อน หรือกำลังโหลด... ชวนเพื่อนมาเล่นลิงก์เดียวกันนะ</div>';
  for(const f of friendCache){const on=now()-(f.updated||0)<180e3;b+=`<div class="card"><span class="ie">${on?'🟢':'⚪'}</span><div class="tx"><b>${esc(f.disp)}</b><small>เลเวล ${f.lvl||1} · บ้านระดับ ${f.house||1}</small></div><div class="row" style="flex-direction:column">${btn('เยี่ยม','visit',{u:f.uid})}${btn('🎁','giftto',{u:f.uid},'b')}</div></div>`}
@@ -3680,9 +3708,11 @@ const ACT={
  fshop:d=>openSheet('fshop',null,d.u),
  giftto:d=>{if(!friendCache.length)loadFriends();openSheet('gift',null,d.u)},
  sendgift:d=>sendGift(d.u),
- list:()=>createListing(),
- unlist:d=>cancelListing(d.id).then(()=>renderSheet(true)),
+ list:()=>{fmCache=null;createListing()},
+ unlist:d=>{fmCache=null;cancelListing(d.id).then(()=>renderSheet(true))},
  buylist:d=>buyListing(d.id),
+ fmarket:()=>openSheet('fmarket','buy'),
+ fmreload:()=>{fmCache=null;renderSheet(true)},
  etool:d=>{editTool=d.t;if(d.t!=='decor')placeKind=null;renderEditBar()},
  editdone:()=>exitEdit(),
  pickdecor:d=>{placeKind=placeKind===d.k?null:d.k;renderEditBar()},
