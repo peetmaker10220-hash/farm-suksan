@@ -3090,6 +3090,12 @@ setTimeout(()=>{
  clampView();
 },0);
 
+// ===== แตะนอกเมนู (ที่แมพ) เพื่อปิดเมนู =====
+setTimeout(()=>{const w=document.getElementById('sheetWrap');if(!w)return;let down=false;
+ w.addEventListener('pointerdown',e=>{down=e.target===w});
+ w.addEventListener('click',e=>{if(e.target===w&&down){e.preventDefault();e.stopPropagation();closeSheet();if(typeof renderAll==='function')renderAll()}down=false});
+},0);
+
 /* =========================================================
    แผนที่ตกปลา: ทะเลสาบ ท่าเทียบเรือ เงาปลาว่ายน้ำ (แตะเงาปลาเพื่อเหวี่ยงเบ็ด)
    ========================================================= */
