@@ -243,7 +243,7 @@ body.fishing #hud,body.fishing #nav,body.fishing #zoom{display:none}
 #fishScene{position:fixed;inset:0;z-index:70;overflow:hidden;background:#9fd6f5}
 #fishScene[hidden]{display:none}
 .fs-scroll{position:absolute;inset:0;overflow:auto;scrollbar-width:none;background:#7cbf57;-webkit-overflow-scrolling:touch}.fs-scroll::-webkit-scrollbar{display:none}
-#fsSvg{display:block}
+#fsSvg{display:block;margin:auto;flex:none}.fs-scroll{display:flex}
 .fshadow{cursor:pointer}
 .waves path{animation:wav 3s ease-in-out infinite}@keyframes wav{50%{transform:translateX(10px);opacity:.3}}
 .glint{animation:glint 1.2s ease-in-out infinite alternate}@keyframes glint{to{opacity:.2}}
@@ -251,6 +251,9 @@ body.fishing #hud,body.fishing #nav,body.fishing #zoom{display:none}
 .fs-dockbtn{cursor:pointer}
 @media(max-width:520px){.fs-top>b{display:none}.fs-log{top:calc(env(safe-area-inset-top) + 130px);width:120px}.fs-catch svg{width:44px}}
 .fs-top .btn{min-height:36px;padding:6px 10px}
+.fs-msg{font-size:12px;padding:5px 10px;transition:opacity .5s}.fs-msg.hide{opacity:0;pointer-events:none}
+.fs-zm{position:absolute;left:10px;bottom:calc(env(safe-area-inset-bottom) + 90px);display:flex;flex-direction:column;gap:6px}.fs-zm .btn{width:42px;height:42px;min-height:0;padding:0;font-size:20px}
+.fs-log{width:110px!important;opacity:.92}.fs-catch{font-size:11px;padding:2px 6px}.fs-catch svg{width:36px;height:auto}
 .fs-sky{position:absolute;inset:0;background:linear-gradient(#8fd0f5,#d9f0ff 45%)}
 .fs-bg,.fs-line{position:absolute;inset:0;width:100%;height:100%}
 .fs-line{pointer-events:none}
@@ -3275,13 +3278,46 @@ SHEETS.wardrobe=function(tab){
  return{title:'👗 ตู้เสื้อผ้า',tabs,static:true,body:b};
 };
 
-// ===== ตัวละครหลักเดินเล่นในบ้าน =====
+// ===== ตัวละครหลักเดินเล่นในบ้าน (เดินเฉพาะบนพื้น ไม่ทะลุกำแพง/เฟอร์นิเจอร์) =====
+const _walkCache={};
+// เขตเดินได้ของแต่ละห้อง (กันเดินทะลุผนังกั้นห้อง/บันได) u=ตามแนวผนังขวา v=ตามแนวผนังซ้าย
+const ROOMWALK={room_1:(u,v)=>u>.04&&v>.04&&u<.96&&v<.96,room_2:(u,v)=>u>.04&&v>.04&&u<.96&&v<.96,
+ room_3:(u,v)=>u>.04&&v>.04&&u<.96&&v<.96&&v>=u-.12,
+ room_4:(u,v)=>u>.04&&v>.04&&v<.96&&u<=.47&&!(u>.17&&v<.27),
+ room_5:(u,v)=>u>.04&&v>.04&&v<.96&&((u<=.28)||(v<=.15&&u<=.6))};
+function roomWalk(room,n){const key=room+'_'+n;if(_walkCache[key])return _walkCache[key];_walkCache[key]={ready:false};
+ const img=new Image();img.onload=()=>{try{const W=img.naturalWidth,H=img.naturalHeight;const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d');cx.drawImage(img,0,0);
+  const d=cx.getImageData(0,0,W,H).data;const g=ROOMG[room];const m=n*2;const ok=new Uint8Array(m*m);
+  const T=[g[0]*W,g[1]*H],R=[g[2]*W,g[3]*H],L=[g[4]*W,g[5]*H];
+  for(let a=0;a<m;a++)for(let b=0;b<m;b++){let good=0,wall=0;
+   for(const [oa,ob] of [[.5,.5],[.15,.15],[.85,.15],[.15,.85],[.85,.85],[.5,.1],[.1,.5],[.9,.5],[.5,.9]]){const u=(a+oa)/m,v=(b+ob)/m;const x=Math.round(T[0]+u*(R[0]-T[0])+v*(L[0]-T[0])),y=Math.round(T[1]+u*(R[1]-T[1])+v*(L[1]-T[1]));
+    if(x<0||y<0||x>=W||y>=H)continue;const k=(y*W+x)*4;const r=d[k],gg=d[k+1],bb=d[k+2],al=d[k+3];if(al<200)continue;
+    const mx=Math.max(r,gg,bb),mn=Math.min(r,gg,bb),sat=mx?(mx-mn)/mx:0;// พื้นไม้: ส้มน้ำตาล อิ่มตัวพอสมควร
+    if(r>gg&&gg>=bb&&sat>.33&&mx>90&&(r-bb)>55)good++;else if(sat<.3&&mx>140)wall++}
+   const U=(a+.5)/m,V=(b+.5)/m;const rule=ROOMWALK[room];ok[a*m+b]=(rule?rule(U,V):(good>=4&&!wall))?1:0}
+  _walkCache[key]={ready:true,m,ok};}catch(e){_walkCache[key]={ready:true,m:n*2,ok:new Uint8Array(n*n*4).fill(1)}}};
+ img.src=ASSETS[room][0];return _walkCache[key]}
+function homeBlocked(G,Wk){const m=Wk.m;const bl=new Uint8Array(m*m);
+ for(const o of HS().items){if((o.fl||0)!==HV.fl||!FURN[o.k]||FURN[o.k][3]==='rug')continue;const f=FURN[o.k];const r=Math.max(1,Math.round(f[2]*.9));
+  for(let da=0;da<r;da++)for(let db=0;db<r;db++){const a=o.i*2+da,b=o.j*2+db;if(a<m&&b<m)bl[a*m+b]=1}}
+ return bl}
+function cellPath(Wk,bl,from,to){const m=Wk.m;const ok=c=>c>=0&&c<m*m&&Wk.ok[c]&&!bl[c];const prev=new Int32Array(m*m).fill(-2);const q=[from];prev[from]=-1;
+ while(q.length){const c=q.shift();if(c===to)break;const a=Math.floor(c/m),b=c%m;
+  for(const [da,db] of [[1,0],[-1,0],[0,1],[0,-1]]){const na=a+da,nb=b+db;if(na<0||nb<0||na>=m||nb>=m)continue;const nc=na*m+nb;if(prev[nc]!==-2||!ok(nc))continue;prev[nc]=c;q.push(nc)}}
+ if(prev[to]===-2)return null;const p=[];for(let c=to;c!==-1;c=prev[c])p.push(c);return p.reverse()}
 setInterval(()=>{if(!HV||!HV.me)return;const el=document.getElementById('hvMe');if(!el)return;const M=HV.me;const G=homeGeo();const rpN=RPG_OF.me||'me1';const F=RPGF[rpN];if(!F)return;
- const dt=.07;let walking=false;
- if(M.tx==null){M.wait-=dt;if(M.wait<=0){M.tx=Math.random()*(G.n-1);M.ty=Math.random()*(G.n-1)}}
- else{const dx=M.tx-M.x,dy=M.ty-M.y,d=Math.hypot(dx,dy),sp=1.1*dt;if(d<sp){M.x=M.tx;M.y=M.ty;M.tx=null;M.wait=2+Math.random()*4}else{M.x+=dx/d*sp;M.y+=dy/d*sp;walking=true;M.up=(dx+dy)<-.01;M.right=(dx-dy)>0}}
+ const Wk=roomWalk(G.F.room,G.n);const dt=.07;let walking=false;
+ if(Wk.ready){const m=Wk.m,bl=homeBlocked(G,Wk);const cellOf=(x,y)=>Math.max(0,Math.min(m-1,Math.floor((x+.5)*2)))*m+Math.max(0,Math.min(m-1,Math.floor((y+.5)*2)));
+  const ctr=c=>[Math.floor(c/m)/2+.25-.5+.0,(c%m)/2+.25-.5];
+  // ถ้ายืนอยู่บนจุดที่เดินไม่ได้ ย้ายไปช่องพื้นที่ใกล้ที่สุด
+  const cur=cellOf(M.x,M.y);if(!Wk.ok[cur]||bl[cur]){let best=-1,bd=1e9;for(let c=0;c<m*m;c++)if(Wk.ok[c]&&!bl[c]){const [x,y]=ctr(c);const dd=(x-M.x)**2+(y-M.y)**2;if(dd<bd){bd=dd;best=c}}if(best>=0){[M.x,M.y]=ctr(best);M.path=null}}
+  if(!M.path||!M.path.length){M.wait-=dt;if(M.wait<=0){const c0=cellOf(M.x,M.y);const cand=[];for(let c=0;c<m*m;c++)if(Wk.ok[c]&&!bl[c]&&c!==c0)cand.push(c);
+    for(let t=0;t<8&&cand.length;t++){const to=cand[Math.floor(Math.random()*cand.length)];const p=cellPath(Wk,bl,c0,to);if(p&&p.length>1){M.path=p.slice(1);break}}
+    M.wait=2+Math.random()*4}}
+  else{const [tx,ty]=ctr(M.path[0]);const dx=tx-M.x,dy=ty-M.y,d=Math.hypot(dx,dy),sp=1.1*dt;
+   if(d<=sp){M.x=tx;M.y=ty;M.path.shift()}else{M.x+=dx/d*sp;M.y+=dy/d*sp;walking=true;M.up=(dx+dy)<-.01;M.right=(dx-dy)>0}}}
  M.f+=dt;const fr=Math.floor(M.f/.11);let k;
- if(walking){const L=M.up&&F.back?F.back:F.walk;k=L[fr%L.length]}else k=F.idle[Math.floor(M.f/.9)%F.idle.length];
+ if(walking){const Lw=M.up&&F.back?F.back:F.walk;k=Lw[fr%Lw.length]}else k=F.idle[Math.floor(M.f/.9)%F.idle.length];
  const A=ASSETS['rp_'+rpN+'_'+k];if(A&&el.dataset.k!==rpN+k){el.dataset.k=rpN+k;el.src=A[0]}
  const tw=Math.hypot(G.R.x-G.L.x,G.R.y-G.L.y)/G.n;const hh=tw*1.25/((RPFILL[rpN])||.93),w=hh*130/170;const p=tileXY(G,M.x,M.y);
  el.style.left=(p.x-w/2).toFixed(1)+'px';el.style.top=(p.y-hh+tw*.18).toFixed(1)+'px';el.style.zIndex=10+Math.floor(M.x+M.y+.5);
@@ -3415,13 +3451,16 @@ function openFishing(){
  FS={dock:0,face:1,shadows:[],s:'idle',target:null,timer:0,raf:0,last:0};
  for(let i=0;i<6;i++)FS.shadows.push(newShadow());
  el.innerHTML=`<div class="fs-scroll" id="fsScroll"><svg id="fsSvg" viewBox="0 0 ${FW} ${FH}" width="${FW}" height="${FH}">${fishSceneSVG()}</svg></div>
- <div class="fs-ui"><div class="fs-top"><button class="btn g" data-act="fishexit">← กลับฟาร์ม</button><b>🎣 ทะเลสาบตกปลา</b><span>🪱 <b id="fsBait">${cnt('bait')}</b></span><button class="btn" data-act="buy" data-i="bait" data-n="10">+10 (50🪙)</button></div><div id="fsMsg" class="fs-msg">แตะที่เงาปลาเพื่อเหวี่ยงเบ็ด · เงาใหญ่ = ปลาใหญ่ · ✨ = ปลาหายาก · แตะท่าเรือเพื่อย้ายจุดยืน</div><div class="fs-btns"><button class="btn o" id="fsPull" data-act="fishpull" disabled>💪 ดึง!</button></div><div id="fsLog" class="fs-log"></div></div>`;
+ <div class="fs-ui"><div class="fs-top"><button class="btn g" data-act="fishexit">← กลับฟาร์ม</button><b>🎣 ทะเลสาบตกปลา</b><span>🪱 <b id="fsBait">${cnt('bait')}</b></span><button class="btn" data-act="buy" data-i="bait" data-n="10">+10 (50🪙)</button></div><div id="fsMsg" class="fs-msg">แตะที่เงาปลาเพื่อเหวี่ยงเบ็ด · เงาใหญ่ = ปลาใหญ่ · ✨ = ปลาหายาก · แตะท่าเรือเพื่อย้ายจุดยืน</div><div class="fs-zm"><button class="btn" data-act="fishzin">＋</button><button class="btn" data-act="fishzout">－</button></div><div class="fs-btns"><button class="btn o" id="fsPull" data-act="fishpull" disabled>💪 ดึง!</button></div><div id="fsLog" class="fs-log"></div></div>`;
  el.hidden=false;document.body.classList.add('fishing');
  fitFish();drawMan();drawShadows();
  const sc=$('#fsScroll');const d=DOCKS[0];sc.scrollLeft=d.stand[0]*fishK()-sc.clientWidth/2;sc.scrollTop=d.stand[1]*fishK()-sc.clientHeight/2;
  FS.raf=requestAnimationFrame(fishLoop);
+ clearTimeout(FS.mt);FS.mt=setTimeout(()=>{const m=$('#fsMsg');if(m)m.classList.add('hide')},5000);
 }
-const fishK=()=>{const sc=$('#fsScroll');return Math.max(sc.clientHeight/FH,sc.clientWidth/FW)};
+const fishK=()=>{const sc=$('#fsScroll');const cov=Math.max(sc.clientHeight/FH,sc.clientWidth/FW),mn=fishKmin();if(FS.z==null)FS.z=window.__fsz||.8;return Math.max(mn,cov*FS.z)};
+const fishKmin=()=>{const sc=$('#fsScroll');return Math.max(sc.clientWidth/FW,sc.clientHeight/FH*.55)};
+function fishZoom(f){const sc=$('#fsScroll');if(!sc)return;const k0=fishK();const cx=(sc.scrollLeft+sc.clientWidth/2)/k0,cy=(sc.scrollTop+sc.clientHeight/2)/k0;const cov=Math.max(sc.clientHeight/FH,sc.clientWidth/FW);FS.z=window.__fsz=Math.min(1.6,Math.max(fishKmin()/cov,FS.z*f));fitFish();const k=fishK();sc.scrollLeft=cx*k-sc.clientWidth/2;sc.scrollTop=cy*k-sc.clientHeight/2}
 function fitFish(){const k=fishK();const sv=$('#fsSvg');sv.setAttribute('width',FW*k);sv.setAttribute('height',FH*k)}
 addEventListener('resize',()=>{if(FS&&$('#fishScene')&&!$('#fishScene').hidden)fitFish()});
 function newShadow(){
@@ -3447,7 +3486,7 @@ function fishLoop(ts){
  if(FS.target&&FS.s!=='idle'){const b=$('#fsBob');b.setAttribute('transform',`translate(${FS.target.x} ${FS.target.y+(FS.s==='bite'?Math.sin(ts/60)*5:Math.sin(ts/400)*1.5)})`)}
  FS.raf=requestAnimationFrame(fishLoop);
 }
-function fishMsg(t){const m=$('#fsMsg');if(m)m.textContent=t}
+function fishMsg(t){const m=$('#fsMsg');if(!m)return;m.textContent=t;m.classList.remove('hide');clearTimeout(FS.mt);FS.mt=setTimeout(()=>m.classList.add('hide'),3200)}
 function castAt(id){
  if(!FS||FS.s!=='idle')return;
  const f=FS.shadows.find(x=>x.id===id);if(!f)return;
@@ -3480,7 +3519,7 @@ function pullLine(){
  if(give(k,1)<1){endCast('โกดังเต็ม ปล่อยปลาคืนน้ำ');return}
  S.fishN=(S.fishN||0)+1;addXP(F.rare?40:3+f.sz*2);S.coll[k]=1;
  FS.shadows=FS.shadows.filter(x=>x!==f);setTimeout(()=>{if(FS){FS.shadows.push(newShadow());drawShadows()}},3000);
- const log=$('#fsLog');if(log)log.insertAdjacentHTML('afterbegin',`<div class="fs-catch">${fishSVG(F.c)}<b>${F.rare?'🌟 ':''}${F.n}</b><small>ขายได้ ~${F.p}🪙</small></div>`);
+ const log=$('#fsLog');if(log){while(log.children.length>=3)log.lastElementChild.remove();setTimeout(()=>{const c=log.lastElementChild;if(c)c.remove()},7000)}if(log)log.insertAdjacentHTML('afterbegin',`<div class="fs-catch">${fishSVG(F.c)}<b>${F.rare?'🌟 ':''}${F.n}</b><small>ขายได้ ~${F.p}🪙</small></div>`);
  endCast((F.rare?'🌟 สุดยอด! ได้ ':'ได้ ')+F.n+' 1 ตัว!');
  drawShadows();renderHUD();
 }
@@ -3488,6 +3527,9 @@ function moveDock(i){if(!FS||FS.s!=='idle')return;FS.dock=i;FS.face=1;drawMan();
 function fishSVG(c){return `<svg width="60" height="30" viewBox="-4 0 64 30"><path d="M6 15 Q20 2 40 8 Q52 12 54 15 Q52 18 40 22 Q20 28 6 15Z" fill="${c}"/><path d="M6 15 Q20 2 40 8 Q52 12 54 15" fill="rgba(255,255,255,.25)"/><path d="M8 15 L-2 6 L1 15 L-2 24Z" fill="${c}"/><circle cx="44" cy="13" r="2.2" fill="#fff"/><circle cx="44.5" cy="13" r="1.1" fill="#111"/></svg>`}
 function closeFishing(){if(FS){clearTimeout(FS.timer);cancelAnimationFrame(FS.raf)}FS=null;const el=$('#fishScene');if(el)el.hidden=true;document.body.classList.remove('fishing');refresh()}
 {let pan=null;addEventListener('pointerdown',e=>{const sc=e.target.closest&&e.target.closest('#fsScroll');if(!sc||e.pointerType!=='mouse'||e.target.closest('[data-act]'))return;pan={x:e.clientX,y:e.clientY,l:sc.scrollLeft,t:sc.scrollTop,sc}});addEventListener('pointermove',e=>{if(pan){pan.sc.scrollLeft=pan.l-(e.clientX-pan.x);pan.sc.scrollTop=pan.t-(e.clientY-pan.y)}});addEventListener('pointerup',()=>pan=null)}
+
+setTimeout(()=>Object.assign(ACT,{fishzin:()=>fishZoom(1.2),fishzout:()=>fishZoom(1/1.2)}),0);
+{let pz=null;addEventListener('touchstart',e=>{if(e.touches.length===2&&e.target.closest&&e.target.closest('#fsScroll')){const[a,b]=e.touches;pz=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}},{passive:true});addEventListener('touchmove',e=>{if(pz&&e.touches.length===2){const[a,b]=e.touches;const d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(Math.abs(d/pz-1)>.06){fishZoom(d/pz);pz=d}}},{passive:true});addEventListener('touchend',()=>{pz=null})}
 
 COLLS.push({id:'fish',n:'ปลา',ids:Object.keys(FISH),rw:1500},{id:'rare',n:'พืชและสัตว์หายาก 🌟',ids:[...Object.keys(RCROPS),...Object.keys(RANIM).map(k=>'ani_'+k)],rw:8000});
 /* =========================================================
